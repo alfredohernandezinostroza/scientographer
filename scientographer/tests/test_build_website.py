@@ -448,6 +448,42 @@ def test_well_connected_masks_sizes_and_bitset():
     assert bits.astype(bool).tolist() == masks[str(RES)].tolist()
 
 
+def test_connectivity_summary_counts_populations_paper_fates_and_outcomes():
+    from scientographer.build_website import _connectivity_summary
+
+    # (original community, Connectivity Modifier community or -1) per paper; floor 3.
+    layout = ([(1, 10)] * 7                         # unchanged
+              + [(2, 20)] * 4 + [(2, -1)] * 2       # trimmed: 2 papers shed
+              + [(3, 30)] * 3 + [(3, 31)] * 3       # split into two pieces
+              + [(4, -1)] * 4                       # at the floor, but every piece fell below it
+              + [(5, -1)] * 2                       # below the floor
+              + [(6, -1)])                          # a singleton
+    nodes = [_mk_node(f"n{i}", topic=0, community=c) for i, (c, _) in enumerate(layout)]
+    recs = node_records(nodes, resolutions=[RES, 0.01], community_resolution=RES)
+    cm = pd.DataFrame({"node_name": [f"DOIn{i}" for i in range(len(layout))],
+                       f"connectivity_modified_community_at_res={RES}": [a for _, a in layout]})
+    summary = _connectivity_summary(recs, cm, [RES, 0.01], min_size=3, named_size=5, large_size=6)
+
+    assert summary["minimum_size"] == 3 and summary["legend_population"] == "at_least_5"
+    assert list(summary["by_resolution"]) == [str(RES)]  # no Modifier column at 0.01
+    s = summary["by_resolution"][str(RES)]
+    assert (s["papers_total"], s["papers_kept"]) == (26, 17)
+    assert s["before"]["all"] == {"communities": 6, "papers": 26}
+    assert s["before"]["singleton"] == {"communities": 1, "papers": 1}
+    assert s["before"]["at_least_3"] == {"communities": 4, "papers": 23}
+    assert s["before"]["over_6"] == {"communities": 1, "papers": 7}
+    assert s["after"]["all"] == {"communities": 4, "papers": 17}
+    assert s["after"]["at_least_5"] == {"communities": 1, "papers": 7}
+    assert s["removed_papers"] == {"in_singletons": 1, "in_communities_below_floor": 2,
+                                   "in_communities_dissolved_by_cuts": 4, "trimmed_from_surviving_communities": 2}
+    assert sum(s["removed_papers"].values()) == s["papers_total"] - s["papers_kept"]
+    outcomes = {o["band"]: o for o in s["outcome_by_origin_size"]}
+    assert [b["key"] for b in summary["origin_bands"]] == ["singleton", "2_to_2", "3_to_4", "5_to_6", "over_6"]
+    assert outcomes["5_to_6"] == {"band": "5_to_6", "unchanged": 0, "trimmed": 1, "split": 1, "dissolved": 0}
+    assert outcomes["over_6"]["unchanged"] == 1 and outcomes["3_to_4"]["dissolved"] == 1
+    assert _connectivity_summary(recs, None, [RES]) == {}
+
+
 def test_pagerank_reaches_every_node_record():
     # A star: n1, n2 and n3 all cite n0, which cites nothing.
     raw = [_mk_node(f"n{i}", topic=1, community=2) for i in range(4)]

@@ -7,6 +7,21 @@ settings or outputs).
 
 ## [Unreleased]
 
+- **What the Connectivity Modifier did, at the map's resolution:** a summary at the top
+  of the Metrics tab follows the selected resolution. It gives communities and papers
+  before and after the Modifier in named size populations (all, singletons, 2+, the
+  size floor, the legend's, more than 100), where every removed paper went (in a group
+  under the size floor, or removed by the well-connectedness test: its community
+  dissolved, or it was trimmed off one that survived), what happened to the original
+  communities of each size (unchanged, trimmed, split, dissolved), and whether the
+  resolution is on the stability plateau. `build_website.py` writes it as
+  `connectivity_summary.json` from the Modifier's membership. "Communities found"
+  gains an after line counting real communities only, a new chart follows the
+  legend's communities before and after, every chart marks the map's resolution, the
+  constant 100% "after" line on "Well-connected communities" is gone, and the
+  connectivity text names the criterion (well-connectedness) and the algorithm (the
+  Connectivity Modifier) apart.
+
 - **Search and filters use the query syntax of PubMed and Scopus:** `AND`, `OR`
   (or `|`) and `NOT` in capitals, brackets to group, quotes for an exact phrase:
   `(speech OR language) AND children NOT apraxia`. A space between words now means

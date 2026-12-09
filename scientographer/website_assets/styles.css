@@ -1775,3 +1775,38 @@ body.colour-sampling, body.colour-sampling * { cursor: crosshair !important; }
 .cp-hint { margin-top: 8px; color: var(--text-dim); line-height: 1.35; min-height: 14px; }
 .cp-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .cp-actions button { font-size: 11px; padding: 4px 12px; }
+
+/* ── Metrics tab: "At this resolution" Connectivity Modifier summary ───── */
+#cm-summary-section {
+  margin-bottom: 26px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.cm-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.cm-tile { padding-bottom: 10px; }
+.cm-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
+.cm-table th, .cm-table td { padding: 3px 6px; border-bottom: 1px solid var(--panel-border); text-align: left; }
+.cm-table thead th { color: var(--text-dim); font-weight: 600; font-size: 10px; }
+.cm-table thead tr:first-child th { text-align: center; }
+.cm-table tr.sub th { font-weight: 500; }
+.cm-table tbody th, .cm-table tfoot th { font-weight: 500; color: var(--text); }
+.cm-table tfoot th, .cm-table tfoot td { border-bottom: none; font-weight: 600; }
+.cm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cm-table .dim, .cm-legend .dim { color: var(--text-dim); }
+.cm-bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; gap: 2px; margin: 8px 0 10px; }
+.cm-bar-seg { display: block; height: 100%; min-width: 2px; }
+.cm-legend { display: grid; gap: 4px; font-size: 11px; }
+.cm-legend-row { display: grid; grid-template-columns: 10px 1fr auto 46px; gap: 8px; align-items: center; }
+.cm-legend-row i { width: 10px; height: 10px; border-radius: 2px; display: block; }
+.cm-legend .num { text-align: right; font-variant-numeric: tabular-nums; }
+.metric-selected { stroke: var(--text); stroke-width: 1; opacity: 0.55; }
+.metric-selected-label { fill: var(--text); font-size: 8px; opacity: 0.8; }
+.cm-legend-group { font-weight: 600; margin-top: 4px; }
+.cm-legend-group .dim { font-weight: 400; }
+.cm-legend-part { padding-left: 16px; grid-template-columns: 10px 1fr auto 46px; }
+.cm-legend-part .num { font-weight: 400; }
+.cm-legend-blank { background: transparent; }
