@@ -1506,11 +1506,16 @@ async function setupResolutionMetrics(cfg) {
   state.resolutionMetricsAfterCm = resMetricsAfterCm;
   state.connectivityMetrics = connectivityMetrics;
   state.communityKeywords = communityKeywords;
+  // Optional: communities and papers before/after the Connectivity Modifier per
+  // resolution, in explicit size populations. Absent => no summary section.
+  state.connectivitySummary = await fetch(`${sharedDir(cfg)}/connectivity_summary.json`)
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
   const resolutions = Object.keys(commByRes.by_resolution).sort((a, b) => parseFloat(a) - parseFloat(b));
   const defaultRes = commByRes.default_resolution && commByRes.by_resolution[commByRes.default_resolution]
     ? commByRes.default_resolution
     : resolutions[0];
+  state.defaultCommunityResolution = defaultRes;
 
   if (sel) {
     sel.innerHTML = resolutions
@@ -1534,6 +1539,7 @@ async function setupResolutionMetrics(cfg) {
 
   if (row) row.hidden = false;
   if (tab) tab.hidden = !(resMetrics || communityKeywords);
+  renderConnectivitySummary();
   renderResolutionMetricsPanel();
   renderCommunityHealthPanel();
   renderKeywordsSection();
@@ -1651,7 +1657,9 @@ function applyCommunityResolution(resolution) {
   if (state.resolutionMetrics) {
     renderSelectedResolutionHealth();
     renderHealthSummaryStrip();
+    renderResolutionMetricsPanel(); // moves the selected-resolution marker
   }
+  renderConnectivitySummary();
   renderKeywordsSection();
   renderFiguresGallery();
 
@@ -3964,6 +3972,19 @@ function renderLineChart(container, opts) {
     svg.appendChild(svgEl("line", { x1: CHART_PAD.l, y1: ty, x2: CHART_PAD.l + plotW, y2: ty, class: "metric-threshold" }));
   }
 
+  // The resolution the map currently shows, so every chart reads "you are here".
+  const markIndex = state.communityResolution != null ? xs.indexOf(String(state.communityResolution)) : -1;
+  if (markIndex >= 0) {
+    const mx = xAt(markIndex);
+    svg.appendChild(svgEl("line", { x1: mx, y1: CHART_PAD.t, x2: mx, y2: axisBottom, class: "metric-selected" }));
+    const lab = svgEl("text", {
+      x: mx + (markIndex > xs.length / 2 ? -3 : 3), y: CHART_PAD.t + 7, class: "metric-selected-label",
+      "text-anchor": markIndex > xs.length / 2 ? "end" : "start",
+    });
+    lab.textContent = xs[markIndex];
+    svg.appendChild(lab);
+  }
+
   // Percentile ribbon behind the median line (drawn first so the line wins).
   if (band && bandValues.length) {
     const upper = [], lower = [];
@@ -4110,10 +4131,33 @@ function renderResolutionMetricsPanel() {
   });
   if (start !== null) plateauBands.push({ i0: start, i1: rows.length - 1 });
 
+  // After CM, count real communities only. The after-CM quality rows count every
+  // removed paper as its own singleton (so before/after share denominators),
+  // which would make "communities after" read in the thousands.
+  const summary = state.connectivitySummary && state.connectivitySummary.by_resolution;
+  const communitiesAfter = summary
+    ? xs.map((x) => ({ x, y: summary[x] ? summary[x].after.all.communities : null }))
+    : undefined;
   renderLineChart(grid, {
-    title: "Communities found", hint: "Number of Leiden/CPM communities detected (the after-CM structure is in the well-connectedness panels below)",
-    unit: "communities", points: series("number_of_communities"), format: count, onPointClick: onResolutionPointClick,
+    title: "Communities found",
+    hint: summary
+      ? "Leiden/CPM communities, all sizes (before), and the well-connected communities the Connectivity Modifier keeps (after)"
+      : "Number of Leiden/CPM communities detected",
+    unit: "communities", points: series("number_of_communities"), pointsAfter: communitiesAfter,
+    legend: communitiesAfter ? beforeAfterLegend : undefined, format: count, onPointClick: onResolutionPointClick,
   });
+  const legendKey = state.connectivitySummary && state.connectivitySummary.legend_population;
+  if (summary && legendKey) {
+    const legendPopulation = state.connectivitySummary.populations.find((p) => p.key === legendKey);
+    renderLineChart(grid, {
+      title: legendPopulation ? `Communities of ${legendPopulation.label}` : "Communities in the legend",
+      hint: "The communities named in the legend, before and after the Connectivity Modifier",
+      unit: "communities",
+      points: xs.map((x) => ({ x, y: summary[x] ? summary[x].before[legendKey].communities : null })),
+      pointsAfter: xs.map((x) => ({ x, y: summary[x] ? summary[x].after[legendKey].communities : null })),
+      legend: beforeAfterLegend, format: count, onPointClick: onResolutionPointClick,
+    });
+  }
   renderLineChart(grid, {
     title: "Modularity", hint: "Newman–Girvan modularity of the partition",
     unit: "modularity (unitless)", points: series("modularity"), pointsAfter: seriesAfter("modularity"),
@@ -4158,6 +4202,145 @@ function renderResolutionMetricsPanel() {
   renderConnectivityPanels();
 }
 
+// ── At the selected resolution: what the Connectivity Modifier did ─────────────
+// Driven by connectivity_summary.json: communities and papers before/after in
+// explicit size populations, where the removed papers went, and what happened to
+// the communities of each original size. Follows the map's resolution.
+// Every paper lands in exactly one part; parts are grouped by WHY a paper left.
+// `floor` is the Connectivity Modifier's size floor (connectivity_summary.json).
+function paperFateGroups(floor) {
+  return [
+    {
+      label: "Kept",
+      note: `in a well-connected community of ${floor} or more papers`,
+      parts: [{ key: "kept", label: "Kept", color: "var(--accent)" }],
+    },
+    {
+      label: "In groups too small to count",
+      note: `under ${floor} papers, dropped without any cut being tested`,
+      parts: [
+        { key: "in_singletons", label: "Alone (Leiden gave the paper no community)", color: "#8a94a6" },
+        { key: "in_communities_below_floor", label: `In a group of 2–${floor - 1} papers`, color: "#5d6678" },
+      ],
+    },
+    {
+      label: "Removed by the well-connectedness test",
+      note: `the community had ${floor}+ papers but failed the minimum-cut test`,
+      parts: [
+        { key: "in_communities_dissolved_by_cuts", label: `Whole community dissolved (every piece left was under ${floor})`, color: "#e0a34b" },
+        { key: "trimmed_from_surviving_communities", label: "Trimmed off a community that survived", color: "#e06c9f" },
+      ],
+    },
+  ];
+}
+const OUTCOMES = [
+  { key: "unchanged", label: "Unchanged" },
+  { key: "trimmed", label: "Trimmed" },
+  { key: "split", label: "Split" },
+  { key: "dissolved", label: "Dissolved" },
+];
+
+function renderConnectivitySummary() {
+  const section = document.getElementById("cm-summary-section");
+  const body = document.getElementById("cm-summary-body");
+  const cs = state.connectivitySummary;
+  if (!section || !body || !cs || state.communityResolution == null) return;
+  const key = String(state.communityResolution);
+  const s = cs.by_resolution[key];
+  if (!s) { section.hidden = true; return; }
+  section.hidden = false;
+
+  const n = (v) => Math.round(v).toLocaleString();
+  const pct = (v, of) => `${((100 * v) / of).toFixed(1)}%`;
+  const total = s.papers_total;
+  const floor = cs.minimum_size;
+  const isDefault = key === String(state.defaultCommunityResolution);
+  document.getElementById("cm-summary-title").textContent =
+    `At resolution ${key}${isDefault ? " (the map's default)" : ""}: before and after the Connectivity Modifier`;
+
+  // Stability of this resolution's partition, from the quality metrics.
+  const stability = document.getElementById("cm-summary-stability");
+  const rm = currentResolutionMetrics();
+  if (stability && rm) {
+    const next = rm.resolution_plateau_nmi_with_next, prev = rm.resolution_plateau_nmi_with_previous;
+    const seeds = rm.cross_seed_normalized_mutual_information;
+    const fmt = (v) => (v == null || Number.isNaN(v) ? "n/a" : v.toFixed(3));
+    stability.innerHTML =
+      `<strong>Stability:</strong> ${rm.is_on_resolution_plateau ? "on" : "<strong>not</strong> on"} the stable plateau ` +
+      `(agreement with the neighbouring resolutions, NMI ${fmt(prev)} below and ${fmt(next)} above; the plateau needs 0.9 on one side). ` +
+      `Agreement with 5 re-runs at other random seeds: NMI ${fmt(seeds)}.`;
+  }
+
+  const rows = cs.populations.map((p) => {
+    const b = s.before[p.key], a = s.after[p.key];
+    const cell = (c) => `<td class="num">${n(c.communities)}</td><td class="num dim">${n(c.papers)}</td>`;
+    return `<tr><th scope="row">${escapeHtml(p.label)}</th>${cell(b)}${cell(a)}</tr>`;
+  }).join("");
+  const table = `
+    <div class="metric-tile cm-tile">
+      <div class="metric-tile-title">Communities and papers</div>
+      <table class="cm-table">
+        <thead>
+          <tr><th></th><th colspan="2">Before (all ${n(total)} papers)</th><th colspan="2">After (${n(s.papers_kept)} papers kept)</th></tr>
+          <tr class="sub"><th>Population</th><th>communities</th><th>papers</th><th>communities</th><th>papers</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+
+  // Where the papers went: one 100% bar over the whole corpus.
+  const valueOf = (key) => (key === "kept" ? s.papers_kept : s.removed_papers[key]);
+  const groups = paperFateGroups(floor).map((g) => {
+    const parts = g.parts.map((p) => ({ ...p, value: valueOf(p.key) }));
+    return { ...g, parts, value: parts.reduce((acc, p) => acc + p.value, 0) };
+  });
+  const bar = groups.flatMap((g) => g.parts).filter((p) => p.value > 0).map((p) =>
+    `<span class="cm-bar-seg" style="width:${(100 * p.value) / total}%;background:${p.color}"
+       title="${escapeHtml(p.label)}: ${n(p.value)} papers (${pct(p.value, total)})"></span>`).join("");
+  const legendRow = (cls, swatch, label, value) => `
+    <div class="cm-legend-row ${cls}">${swatch}<span>${label}</span>
+      <span class="num">${n(value)}</span><span class="num dim">${pct(value, total)}</span></div>`;
+  const legend = groups.map((g) => g.parts.length === 1
+    ? legendRow("cm-legend-group", `<i style="background:${g.parts[0].color}"></i>`,
+        `${escapeHtml(g.label)} <span class="dim">— ${escapeHtml(g.note)}</span>`, g.value)
+    : legendRow("cm-legend-group", "<i class=\"cm-legend-blank\"></i>",
+        `${escapeHtml(g.label)} <span class="dim">— ${escapeHtml(g.note)}</span>`, g.value) +
+      g.parts.map((p) => legendRow("cm-legend-part", `<i style="background:${p.color}"></i>`, escapeHtml(p.label), p.value)).join(""),
+  ).join("");
+  const papers = `
+    <div class="metric-tile cm-tile">
+      <div class="metric-tile-title">Where the ${n(total)} papers went</div>
+      <div class="metric-tile-hint">The Connectivity Modifier keeps a community only if it has at least ${floor} papers
+        (the size floor) and its minimum edge cut is above log<sub>10</sub>(size). A failing community is cut,
+        its pieces are re-clustered, and pieces under ${floor} papers are dropped.</div>
+      <div class="cm-bar">${bar}</div>
+      <div class="cm-legend">${legend}</div>
+    </div>`;
+
+  // What happened to the communities of each original size.
+  const bandLabel = Object.fromEntries(cs.origin_bands.map((b) => [b.key, b.label]));
+  const outcomeRows = s.outcome_by_origin_size.map((o) => {
+    const bandTotal = OUTCOMES.reduce((acc, oc) => acc + o[oc.key], 0);
+    return `<tr><th scope="row">${escapeHtml(bandLabel[o.band])}</th><td class="num">${n(bandTotal)}</td>` +
+      OUTCOMES.map((oc) => `<td class="num${o[oc.key] ? "" : " dim"}">${n(o[oc.key])}</td>`).join("") + "</tr>";
+  }).join("");
+  const sums = OUTCOMES.map((oc) => s.outcome_by_origin_size.reduce((acc, o) => acc + o[oc.key], 0));
+  const outcomes = `
+    <div class="metric-tile cm-tile">
+      <div class="metric-tile-title">What happened to each original community</div>
+      <div class="metric-tile-hint">Leiden communities by their size before the Connectivity Modifier. A split community
+        becomes two or more well-connected ones, so after = unchanged + trimmed + the pieces of the split ones
+        (${n(s.after.all.communities)} here).</div>
+      <table class="cm-table">
+        <thead><tr><th>Original size</th><th>communities</th>${OUTCOMES.map((oc) => `<th>${oc.label}</th>`).join("")}</tr></thead>
+        <tbody>${outcomeRows}</tbody>
+        <tfoot><tr><th scope="row">All</th><td class="num">${n(sums.reduce((a, b) => a + b, 0))}</td>${sums.map((v) => `<td class="num">${n(v)}</td>`).join("")}</tr></tfoot>
+      </table>
+    </div>`;
+
+  body.innerHTML = `<div class="cm-summary-grid">${table}${papers}${outcomes}</div>`;
+}
+
 // ── Well-connectedness diagnostic + Connectivity Modifier before/after ────────
 // Driven by connectivity_metrics.json (community_connectivity_metrics.py +
 // community_connectivity_modifier.py). The section stays hidden if that file is
@@ -4173,7 +4356,6 @@ function renderConnectivityPanels() {
   const rows = cm.resolutions.slice().sort((a, b) => a.resolution - b.resolution);
   const xs = rows.map((r) => String(r.resolution));
   const series = (field) => rows.map((r, i) => ({ x: xs[i], y: r[field] }));
-  const constant = (v) => xs.map((x) => ({ x, y: v }));
   const beforeAfterLegend = [
     { label: "Before CM", color: "var(--accent)" }, { label: "After CM", color: "var(--accent-after)" }];
 
@@ -4181,18 +4363,19 @@ function renderConnectivityPanels() {
   const num = (y) => y.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   // Well-connected % of substantive communities (diagnostic on the original
-  // partition) vs. after CM, which is 100% by construction — a validation line.
+  // partition). After CM it is 100% by construction, so no second line.
   renderLineChart(grid, {
     title: "Well-connected communities",
     hint: "Share of substantive communities whose minimum edge cut exceeds log10(n). After CM this is 100% by construction.",
     unit: "% of substantive", points: series("fraction_well_connected_over_substantive_communities"),
-    pointsAfter: constant(1), legend: beforeAfterLegend, format: pct, onPointClick: onResolutionPointClick,
+    format: pct, onPointClick: onResolutionPointClick,
   });
 
   // Node coverage: share of papers in a kept community, before vs. after CM.
+  const floor = state.connectivitySummary ? state.connectivitySummary.minimum_size : null;
   renderLineChart(grid, {
-    title: "Node coverage",
-    hint: "Share of papers in a kept community (size ≥ 11). CM trims weakly-attached papers, so coverage falls — the cost of remediation.",
+    title: floor ? `Papers in communities of ${floor} or more` : "Papers in communities at the size floor",
+    hint: `Before: papers whose Leiden community reaches the Connectivity Modifier's size floor${floor ? ` (${floor} papers)` : ""}, so it already leaves out singletons and small fragments. After: papers the Connectivity Modifier keeps. The gap is the papers trimmed or dissolved by the minimum-cut criterion.`,
     unit: "% of papers", points: series("node_coverage_before_in_communities_at_least_min_size"),
     pointsAfter: series("node_coverage_after"), legend: beforeAfterLegend, format: pct, onPointClick: onResolutionPointClick,
   });
@@ -4221,8 +4404,8 @@ function renderConnectivityPanels() {
     total: r.number_of_original_substantive_communities,
   }));
   renderStackedBars(grid, {
-    title: "What CM did to each community",
-    hint: "Substantive communities by transformation: extant (unchanged), reduced (trimmed), split (≥2 well-connected pieces), degraded (dissolved below the size floor).",
+    title: "What the Connectivity Modifier did to the communities of 30 or more papers",
+    hint: "Extant (unchanged), reduced (trimmed), split (≥2 well-connected pieces), degraded (dissolved below the size floor). The summary at the top covers every size.",
     rows: taxonomyRows, bands: taxonomyBands, onBarClick: onResolutionPointClick,
   });
 }

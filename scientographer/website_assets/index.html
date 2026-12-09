@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{SITE_TITLE}}</title>
   <link rel="icon" type="image/svg+xml" href="scientographer-icon.svg">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="stylesheet" href="styles.css?v=23">
 
   <!-- Tabulator -->
   <link href="https://unpkg.com/tabulator-tables@6.3.1/dist/css/tabulator.min.css" rel="stylesheet">
@@ -73,6 +73,23 @@
        resolution_metrics.json (see initMetricsTab). -->
   <div id="view-metrics" class="view">
     <div id="metrics-wrap" class="panel">
+      <!-- What the Connectivity Modifier did at the selected resolution
+           (connectivity_summary.json). Follows the map's resolution; hidden if
+           that file is absent. -->
+      <section id="cm-summary-section" hidden>
+        <div class="metrics-head">
+          <h2 id="cm-summary-title">At this resolution</h2>
+          <p class="meta">Leiden/CPM finds the communities; the <strong>Connectivity Modifier</strong>
+             then keeps only well-connected ones. It drops communities below its size floor, and cuts
+             any community whose minimum edge cut is not above log<sub>10</sub>(size) and re-clusters
+             the pieces, repeating until every piece passes. The map shows the &ldquo;after&rdquo; papers
+             when &ldquo;Well-connected papers only&rdquo; is on (the default). Pick another resolution on
+             the map or click any chart point to update this summary.</p>
+          <p class="meta" id="cm-summary-stability"></p>
+        </div>
+        <div id="cm-summary-body"></div>
+      </section>
+
       <div class="metrics-head">
         <h2>Community-quality metrics by resolution</h2>
         <p class="meta">How the Leiden/CPM partition's quality changes across the swept
@@ -89,10 +106,13 @@
         <div class="metrics-head">
           <h2>Well-connectedness &amp; the Connectivity Modifier</h2>
           <p class="meta">A community is <strong>well-connected</strong> only if its minimum edge cut
-             exceeds log<sub>10</sub>(n) &mdash; deleting a handful of edges shouldn&rsquo;t split it. The
-             <strong>Connectivity Modifier</strong> enforces that by trimming or splitting communities
-             that fail. These panels show the diagnostic and what remediation costs; the before/after
-             lines on the charts above are that same remediation scored on every quality metric.</p>
+             exceeds log<sub>10</sub>(n) &mdash; deleting a handful of edges shouldn&rsquo;t split it. That is
+             the <em>criterion</em>. The <strong>Connectivity Modifier</strong> (Park et al.) is the
+             <em>algorithm</em> that enforces it: it drops communities below its size floor, cuts failing
+             communities at their minimum cut and re-clusters the pieces with Leiden/CPM. These panels
+             show the criterion on the original partition and what enforcing it costs, across
+             resolutions; the before/after lines on the charts above are the same comparison on each
+             quality metric.</p>
         </div>
         <div id="connectivity-grid" class="metrics-grid-like"></div>
       </section>
@@ -496,7 +516,7 @@
   <script src="https://unpkg.com/tabulator-tables@6.3.1/dist/js/tabulator.min.js"></script>
 
   <!-- App -->
-  <script type="module" src="main.js?v=51"></script>
+  <script type="module" src="main.js?v=52"></script>
   <!-- Guided tour (independent of main.js; only reads the DOM) -->
   <script type="module" src="tour.js?v=6"></script>
 </body>

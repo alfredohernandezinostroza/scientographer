@@ -120,6 +120,12 @@ DEFAULT_COMMUNITY_RESOLUTION: Final[float] = float(_cfg["default_resolution"])  
 # Communities below this size are left uncoloured/unnamed ("No community").
 MIN_NAMED_GROUP_SIZE: Final[int] = int(_cfg["min_named_group_size"])
 
+# The Connectivity Modifier's size floor (params.yaml `communities`), and the size
+# above which a community counts as large, for the Metrics tab's before/after summary.
+CONNECTIVITY_MODIFIER_MIN_SIZE: Final[int] = int(
+    params("communities").get("connectivity_modifier_min_cluster_size") or 11)
+LARGE_COMMUNITY_SIZE: Final[int] = 100
+
 # PageRank of every paper on the directed citation graph (the "PageRank" ranking
 # of a group's top papers), with the usual damping factor, kept to a few
 # significant digits in nodes.json.
@@ -571,6 +577,98 @@ def _well_connected_payload(masks: dict[str, np.ndarray], n_records: int) -> dic
     return {"n": n_records, "resolutions": {
         res_key: base64.b64encode(np.packbits(mask.astype(np.uint8), bitorder="little").tobytes()).decode("ascii")
         for res_key, mask in masks.items()}}
+
+
+def _connectivity_summary(records: list[dict], cm_membership: Optional[pd.DataFrame], resolutions: list[float],
+                          min_size: int = CONNECTIVITY_MODIFIER_MIN_SIZE,
+                          named_size: int = MIN_NAMED_GROUP_SIZE,
+                          large_size: int = LARGE_COMMUNITY_SIZE) -> dict:
+    """Per resolution, what the Connectivity Modifier did, for the Metrics tab:
+    communities and papers before (the Leiden partition) and after (the Modifier's
+    well-connected communities) in explicit size populations; every removed paper
+    by why it left (its community was under the size floor, or it failed the
+    minimum-cut test and dissolved or was trimmed off); and each original
+    community's outcome (unchanged, trimmed, split, dissolved) by its original
+    size. Empty when the project has no Modifier result."""
+    if cm_membership is None:
+        return {}
+    by_doi = cm_membership.assign(_doi=cm_membership["node_name"].astype(str).str.strip().str.lower()) \
+        .drop_duplicates("_doi").set_index("_doi")
+    position = by_doi.index.get_indexer([r["doi"].strip().lower() for r in records])
+
+    populations = {"all": ("All communities", 1, None), "singleton": ("Singletons (1 paper)", 1, 1),
+                   "at_least_2": ("2 or more papers", 2, None)}
+    populations[f"at_least_{min_size}"] = (f"{min_size} or more papers (the size floor)", min_size, None)
+    populations[f"at_least_{named_size}"] = (f"{named_size} or more papers (in the legend)", named_size, None)
+    populations[f"over_{large_size}"] = (f"More than {large_size} papers", large_size + 1, None)
+    starts = sorted({1, 2, min_size, named_size, large_size + 1})
+    bands = []
+    for low, next_low in zip(starts, starts[1:] + [None]):
+        high = None if next_low is None else next_low - 1
+        key = "over_%d" % large_size if high is None else ("singleton" if low == high == 1 else f"{low}_to_{high}")
+        label = (f"More than {large_size} papers" if high is None else
+                 "1 paper" if low == high == 1 else f"{low}–{high} papers")
+        bands.append((key, label, low, high))
+
+    def in_range(sizes: pd.Series, low: int, high: Optional[int]) -> pd.Series:
+        return (sizes >= low) & (sizes <= high) if high is not None else sizes >= low
+
+    def counts(sizes: pd.Series) -> dict:
+        return {key: {"communities": int(in_range(sizes, low, high).sum()),
+                      "papers": int(sizes[in_range(sizes, low, high)].sum())}
+                for key, (_, low, high) in populations.items()}
+
+    by_resolution = {}
+    for resolution in resolutions:
+        column = f"connectivity_modified_community_at_res={resolution}"
+        if column not in by_doi.columns:
+            continue
+        res_key = str(resolution)
+        after_ids = by_doi[column].to_numpy()
+        papers = pd.DataFrame({
+            "origin": [r["communities"].get(res_key, OUTLIER) for r in records],
+            "after": np.where(position >= 0, after_ids[np.maximum(position, 0)], -1),
+        })
+        papers = papers[papers["origin"] != OUTLIER]
+        kept = papers["after"] >= 0
+        origin_size = papers.groupby("origin").size()
+        origin_kept = papers[kept].groupby("origin").size().reindex(origin_size.index, fill_value=0)
+        pieces = papers[kept].groupby("origin")["after"].nunique().reindex(origin_size.index, fill_value=0)
+
+        removed = papers[~kept]
+        removed_size = removed["origin"].map(origin_size)
+        removed_survived = removed["origin"].map(pieces) > 0
+        removed_papers = {
+            "in_singletons": int((removed_size == 1).sum()),
+            "in_communities_below_floor": int(((removed_size > 1) & (removed_size < min_size)).sum()),
+            "in_communities_dissolved_by_cuts": int(((removed_size >= min_size) & ~removed_survived).sum()),
+            "trimmed_from_surviving_communities": int(((removed_size >= min_size) & removed_survived).sum()),
+        }
+        outcome = pd.Series(np.select(
+            [pieces == 0, pieces > 1, origin_kept == origin_size], ["dissolved", "split", "unchanged"], "trimmed"),
+            index=origin_size.index)
+        outcome_by_origin_size = []
+        for key, _, low, high in bands:
+            in_band = outcome[in_range(origin_size, low, high)]
+            outcome_by_origin_size.append(
+                {"band": key, **{o: int((in_band == o).sum()) for o in ("unchanged", "trimmed", "split", "dissolved")}})
+        by_resolution[res_key] = {
+            "papers_total": int(len(papers)),
+            "papers_kept": int(kept.sum()),
+            "before": counts(origin_size),
+            "after": counts(papers[kept].groupby("after").size()),
+            "removed_papers": removed_papers,
+            "outcome_by_origin_size": outcome_by_origin_size,
+        }
+    if not by_resolution:
+        return {}
+    return {
+        "minimum_size": min_size,
+        "legend_population": f"at_least_{named_size}",
+        "populations": [{"key": key, "label": label} for key, (label, _, _) in populations.items()],
+        "origin_bands": [{"key": key, "label": label} for key, label, _, _ in bands],
+        "by_resolution": by_resolution,
+    }
 
 
 def _optional_parquet(path) -> Optional[pd.DataFrame]:
@@ -1090,6 +1188,13 @@ def well_connected_masks(
     return masks
 
 
+def connectivity_summary(
+    node_records: list[dict], connectivity_modifier_membership_df: Optional[pd.DataFrame], resolutions: list[float]
+) -> dict:
+    """Before/after the Connectivity Modifier per resolution (see _connectivity_summary)."""
+    return _connectivity_summary(node_records, connectivity_modifier_membership_df, resolutions)
+
+
 def _data_dir(website_dir: Path) -> Path:
     d = Path(website_dir) / DATA_SUBDIR
     d.mkdir(parents=True, exist_ok=True)
@@ -1175,6 +1280,13 @@ def save_connectivity_metrics_json(
         path, {"default_resolution": str(community_resolution), "resolutions": connectivity_metrics_records},
         bool(connectivity_metrics_records))
     return {"path": written, "n_resolutions": len(connectivity_metrics_records)}
+
+
+@datasaver()
+def save_connectivity_summary_json(connectivity_summary: dict, website_dir: Path) -> dict:
+    path = _data_dir(website_dir) / "connectivity_summary.json"
+    written = _write_optional_json(path, connectivity_summary, bool(connectivity_summary))
+    return {"path": written, "n_resolutions": len(connectivity_summary.get("by_resolution", {}))}
 
 
 @datasaver()
@@ -1495,6 +1607,7 @@ def assembled_website(
     save_resolution_metrics_json: dict,
     save_resolution_metrics_after_cm_json: dict,
     save_connectivity_metrics_json: dict,
+    save_connectivity_summary_json: dict,
     save_community_distributions_json: dict,
     save_community_keywords_json: dict,
     save_figures: dict,
@@ -1526,6 +1639,7 @@ def assembled_website(
         "resolution_metrics": save_resolution_metrics_json["n_resolutions"],
         "resolution_metrics_after_cm": save_resolution_metrics_after_cm_json["n_resolutions"],
         "connectivity_resolutions": save_connectivity_metrics_json["n_resolutions"],
+        "connectivity_summary_resolutions": save_connectivity_summary_json["n_resolutions"],
         "communities_profiled": save_community_distributions_json["n_communities_total"],
         "communities_with_keywords": save_community_keywords_json["n_communities"],
         "keyword_source": save_community_keywords_json["source"],
