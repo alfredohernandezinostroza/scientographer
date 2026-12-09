@@ -7,6 +7,10 @@ settings or outputs).
 
 ## [Unreleased]
 
+- **The Word map tab is retired:** word heatmaps live on the map itself, as the
+  density heatmap of the filtered papers, so the separate tab and `wordmap.js` are
+  gone.
+
 - **What the Connectivity Modifier did, at the map's resolution:** a summary at the top
   of the Metrics tab follows the selected resolution. It gives communities and papers
   before and after the Modifier in named size populations (all, singletons, 2+, the

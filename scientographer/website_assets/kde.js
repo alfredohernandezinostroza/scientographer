@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Alfredo Hernández Inostroza and the Scientographer contributors
 // SPDX-License-Identifier: MIT
-// Kernel density estimates (heatmaps) of papers on a 2D layout, shared by the
-// map's density layer and the Word map tab.
+// Kernel density estimates (heatmaps) of papers on a 2D layout, for the map's
+// density layer.
 //
 // The density is an isotropic Gaussian KDE: each paper adds a Gaussian of
 // standard deviation sigma (truncated at 3 sigma), the sum is normalised to its

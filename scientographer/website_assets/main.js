@@ -267,22 +267,6 @@ main().catch((err) => {
   if (el) el.textContent = "Failed to load: " + err.message;
 });
 
-// For the Word map tab (wordmap.js): it follows, and can set, the map's
-// community resolution and its "Well-connected papers only" filter.
-window.scientographer = {
-  communityResolution: () => state.communityResolution,
-  setCommunityResolution(resolution) {
-    if (resolution !== state.communityResolution) applyCommunityResolution(resolution);
-  },
-  wellConnectedOnly: () => state.wellConnectedOnly,
-  setWellConnectedOnly(on) {
-    state.wellConnectedOnly = !!on;
-    const box = document.getElementById("well-connected-only");
-    if (box) box.checked = state.wellConnectedOnly;
-    if (state.communityResolution != null) applyCommunityResolution(state.communityResolution);
-  },
-};
-
 // How the map was made (build_website.py writes network_data/provenance.json):
 // the Scientographer version and the build date, shown under the logo while the
 // map loads and next to the badge after. Older sites have no such file; then
@@ -3439,7 +3423,6 @@ function initTabs() {
     { tabId: "tab-graph", viewId: "view-graph" },
     { tabId: "tab-metrics", viewId: "view-metrics" },
     { tabId: "tab-figures", viewId: "view-figures" },
-    { tabId: "tab-wordmap", viewId: "view-wordmap" },
   ];
   for (const { tabId, viewId } of TABS) {
     const tabEl = document.getElementById(tabId);

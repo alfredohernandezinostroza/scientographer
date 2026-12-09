@@ -370,9 +370,8 @@ get it with `scientographer init --force` (which rewrites `dvc.yaml` and
   within the community, citations per year, or PageRank; one menu ranks them in the
   community panel and highlights them (white) on the map.
 - **Panels** per paper and per community (top papers, authors, keyword bars), a
-  **Metrics** tab with every measure above against resolution, a **Figures** tab with
-  the word clouds, and a **Word map** tab: where words occur across the map, as
-  density heatmaps.
+  **Metrics** tab with every measure above against resolution, and a **Figures** tab
+  with the word clouds.
 - **Export** of the visible map as a high-resolution PNG: transparent or on a
   background, styled for white paper or dark slides, with straight or curved citation
   edges, and labels on the communities or around the map's outline.

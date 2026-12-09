@@ -14,8 +14,8 @@ Finished items stay at the bottom until the next release, then go to the CHANGEL
 - [x] Density heatmap of the filtered papers on the 2D views (citation, LinLog, embeddings)
 - [ ] Density heatmap in the 3D views: a density in three dimensions, e.g. papers coloured by
       it or a glowing cloud
-- [ ] Density heatmap: an enrichment mode, a PNG export lined up with the map's, and the
-      Word map tab retired once the map does all it did
+- [ ] Density heatmap: an enrichment mode and a PNG export lined up with the map's
+- [x] Word map tab retired: heatmaps live on the map itself
 - [ ] Plurals and word forms from a lemmatization library instead of the simple
       rules in `textmatch.js` (irregular plurals, verb forms)
 - [ ] Field tags in the filters' queries (`speech[keywords] OR speech[abstract]`), for

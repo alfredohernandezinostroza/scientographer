@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Alfredo Hernández Inostroza and the Scientographer contributors
 // SPDX-License-Identifier: MIT
-// Text matching shared by the map's search and filters and the Word map tab.
+// Text matching shared by the map's search and filters.
 //
 // Queries use the syntax of literature databases (PubMed, Scopus, Web of
 // Science):
