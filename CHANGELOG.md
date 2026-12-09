@@ -7,6 +7,10 @@ settings or outputs).
 
 ## [Unreleased]
 
+- **The site opens on the 2D citation map again** by default (`website.default_view:
+  network` in the packaged and example `params.yaml`); the 3D view stays one click away
+  in the layout menu. Existing projects keep whatever their own `params.yaml` says.
+
 - **Search and filters use the query syntax of PubMed and Scopus:** `AND`, `OR`
   (or `|`) and `NOT` in capitals, brackets to group, quotes for an exact phrase:
   `(speech OR language) AND children NOT apraxia`. A space between words now means

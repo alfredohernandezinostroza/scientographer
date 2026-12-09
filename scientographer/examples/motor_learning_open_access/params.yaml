@@ -239,7 +239,7 @@ website:
       subtitle: ForceAtlas2 in LinLog mode, in three dimensions
       positions: data/citation_layouts/linlog_3d.csv
   # The view the site opens on: `network` (the main 2D map) or an extra layout's key.
-  default_view: forceatlas2_3d
+  default_view: network
   # Topics for the citation layout when its graph has none of its own: the `key`
   # of an extra layout whose topics to show there ("auto": the first one with
   # topics; "none": no Topic colouring on the citation layout).

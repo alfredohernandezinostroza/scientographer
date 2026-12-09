@@ -88,7 +88,7 @@ Where each paper came from:
       Scopus; a space means AND, commas are not operators
 - [x] 3D and LinLog views: the `citation_layouts` stage, a three.js viewer for 3D
       views, layouts lined up with the 2D map (#7)
-- [x] The map opens on the standard 3D view; auto-rotate, turn and tilt buttons (#7)
+- [x] The standard 3D view, with auto-rotate, turn and tilt buttons (#7); the map opens on 2D
 - [x] Dot size slider in every view (#7)
 - [x] Fixed: 0 citations and equal dots on maps not laid out in Gephi (#7)
 - [x] 0.0015 in the default resolution sweep (#7)

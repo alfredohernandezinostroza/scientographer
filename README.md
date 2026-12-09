@@ -324,8 +324,8 @@ the PNG export are 2D only. Layouts run exact and multi-core (numba): about 4 mi
 for 2,000 iterations on 23,000 papers with 128 cores, longer on a laptop. Every layout
 is lined up with the main 2D map (turned, mirrored and scaled to fit it best), so
 switching views keeps the communities where they were, and a 3D view seen from the
-front looks like the map. New projects compute the standard layout in 3D and open the
-site on it (`website.default_view`). Projects made before this stage existed
+front looks like the map. New projects compute the standard layout in 3D, offered as a
+view; the site opens on the 2D map (`website.default_view` picks another view). Projects made before this stage existed
 get it with `scientographer init --force` (which rewrites `dvc.yaml` and
 `params.yaml`) or by copying the `citation_layouts` stage from the packaged
 `dvc.yaml`.
