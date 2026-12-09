@@ -7,6 +7,10 @@ settings or outputs).
 
 ## [Unreleased]
 
+- **The Word map tab is retired:** word heatmaps live on the map itself, as the
+  density heatmap of the filtered papers, so the separate tab and `wordmap.js` are
+  gone.
+
 - **Search and filters use the query syntax of PubMed and Scopus:** `AND`, `OR`
   (or `|`) and `NOT` in capitals, brackets to group, quotes for an exact phrase:
   `(speech OR language) AND children NOT apraxia`. A space between words now means
